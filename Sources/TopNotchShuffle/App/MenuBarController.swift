@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-final class MenuBarController: NSObject, NSMenuDelegate {
+final class MenuBarController: NSObject, NSMenuDelegate, NSWindowDelegate {
     static let shared = MenuBarController()
     
     private var statusItem: NSStatusItem!
@@ -11,6 +11,15 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private let preferences = Preferences.shared
     private let wallpaperManager = WallpaperManager.shared
     private let launchAtLogin = LaunchAtLoginManager.shared
+    
+    // Cached menu item references
+    private var notchMenuItem: NSMenuItem!
+    private var roundMenuItem: NSMenuItem!
+    private var shuffleMenuItem: NSMenuItem!
+    private var currentWallpaperItem: NSMenuItem!
+    private var intervalSubmenu: NSMenu!
+    private var orderSubmenu: NSMenu!
+    private var loginMenuItem: NSMenuItem!
     
     override private init() {
         super.init()
@@ -87,60 +96,60 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(NSMenuItem.separator())
         
         // Notch Toggle
-        let notchItem = NSMenuItem(title: "Nascondi Notch (Barra Nera)", action: #selector(toggleNotch), keyEquivalent: "")
-        notchItem.target = self
-        notchItem.state = preferences.isNotchCamouflageEnabled ? .on : .off
-        menu.addItem(notchItem)
+        notchMenuItem = NSMenuItem(title: "Nascondi Notch (Barra Nera)", action: #selector(toggleNotch), keyEquivalent: "")
+        notchMenuItem.target = self
+        notchMenuItem.state = preferences.isNotchCamouflageEnabled ? .on : .off
+        menu.addItem(notchMenuItem)
         
         // Rounded Corners Toggle
-        let roundItem = NSMenuItem(title: "Arrotonda Angoli Schermo", action: #selector(toggleRoundedCorners), keyEquivalent: "")
-        roundItem.target = self
-        roundItem.state = preferences.isRoundedCornersEnabled ? .on : .off
-        roundItem.isEnabled = preferences.isNotchCamouflageEnabled
-        menu.addItem(roundItem)
+        roundMenuItem = NSMenuItem(title: "Arrotonda Angoli Schermo", action: #selector(toggleRoundedCorners), keyEquivalent: "")
+        roundMenuItem.target = self
+        roundMenuItem.state = preferences.isRoundedCornersEnabled ? .on : .off
+        roundMenuItem.isEnabled = preferences.isNotchCamouflageEnabled
+        menu.addItem(roundMenuItem)
         
         // Shuffle Toggle
-        let shuffleItem = NSMenuItem(title: "Auto-Shuffle Sfondi", action: #selector(toggleShuffle), keyEquivalent: "")
-        shuffleItem.target = self
-        shuffleItem.state = preferences.isShuffleEnabled ? .on : .off
-        menu.addItem(shuffleItem)
+        shuffleMenuItem = NSMenuItem(title: "Auto-Shuffle Sfondi", action: #selector(toggleShuffle), keyEquivalent: "")
+        shuffleMenuItem.target = self
+        shuffleMenuItem.state = preferences.isShuffleEnabled ? .on : .off
+        menu.addItem(shuffleMenuItem)
         
         menu.addItem(NSMenuItem.separator())
         
         // Interval Submenu
-        let intervalMenu = NSMenu(title: "Intervallo Shuffle")
+        intervalSubmenu = NSMenu(title: "Intervallo Shuffle")
         for option in Preferences.availableIntervals {
             let item = NSMenuItem(title: option.label, action: #selector(intervalSelected(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = option.seconds
             item.state = (preferences.shuffleInterval == option.seconds) ? .on : .off
-            intervalMenu.addItem(item)
+            intervalSubmenu.addItem(item)
         }
         let intervalParent = NSMenuItem(title: "Intervallo Shuffle", action: nil, keyEquivalent: "")
-        intervalParent.submenu = intervalMenu
+        intervalParent.submenu = intervalSubmenu
         menu.addItem(intervalParent)
         
         // Order Submenu
-        let orderMenu = NSMenu(title: "Ordine Sfondi")
+        orderSubmenu = NSMenu(title: "Ordine Sfondi")
         for order in ShuffleOrder.allCases {
             let item = NSMenuItem(title: order.displayName, action: #selector(orderSelected(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = order
             item.state = (preferences.shuffleOrder == order) ? .on : .off
-            orderMenu.addItem(item)
+            orderSubmenu.addItem(item)
         }
         let orderParent = NSMenuItem(title: "Ordine Sfondi", action: nil, keyEquivalent: "")
-        orderParent.submenu = orderMenu
+        orderParent.submenu = orderSubmenu
         menu.addItem(orderParent)
         
         menu.addItem(NSMenuItem.separator())
         
         // Current wallpaper item
         let currentName = wallpaperManager.currentWallpaperURL?.deletingPathExtension().lastPathComponent ?? "Nessuno"
-        let currentItem = NSMenuItem(title: "Sfondo: \(currentName)", action: #selector(revealCurrentInFinder), keyEquivalent: "")
-        currentItem.target = self
-        currentItem.toolTip = "Fai clic per mostrare nel Finder"
-        menu.addItem(currentItem)
+        currentWallpaperItem = NSMenuItem(title: "Sfondo: \(currentName)", action: #selector(revealCurrentInFinder), keyEquivalent: "")
+        currentWallpaperItem.target = self
+        currentWallpaperItem.toolTip = "Fai clic per mostrare nel Finder"
+        menu.addItem(currentWallpaperItem)
         
         // Choose folder
         let folderItem = NSMenuItem(title: "Scegli Cartella Sfondi...", action: #selector(chooseFolderClicked), keyEquivalent: "")
@@ -156,10 +165,10 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(NSMenuItem.separator())
         
         // Launch at login
-        let loginItem = NSMenuItem(title: "Avvia al Login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
-        loginItem.target = self
-        loginItem.state = launchAtLogin.isEnabled ? .on : .off
-        menu.addItem(loginItem)
+        loginMenuItem = NSMenuItem(title: "Avvia al Login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
+        loginMenuItem.target = self
+        loginMenuItem.state = launchAtLogin.isEnabled ? .on : .off
+        menu.addItem(loginMenuItem)
         
         // Quit
         let quitItem = NSMenuItem(title: "Esci da TopNotch Shuffle", action: #selector(quitApp), keyEquivalent: "q")
@@ -171,7 +180,28 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     // MARK: - NSMenuDelegate
     
     func menuWillOpen(_ menu: NSMenu) {
-        buildMenu()
+        // Update menu states in place without tearing down the menu
+        notchMenuItem.state = preferences.isNotchCamouflageEnabled ? .on : .off
+        roundMenuItem.state = preferences.isRoundedCornersEnabled ? .on : .off
+        roundMenuItem.isEnabled = preferences.isNotchCamouflageEnabled
+        shuffleMenuItem.state = preferences.isShuffleEnabled ? .on : .off
+        
+        let currentName = wallpaperManager.currentWallpaperURL?.deletingPathExtension().lastPathComponent ?? "Nessuno"
+        currentWallpaperItem.title = "Sfondo: \(currentName)"
+        
+        for item in intervalSubmenu.items {
+            if let seconds = item.representedObject as? TimeInterval {
+                item.state = (preferences.shuffleInterval == seconds) ? .on : .off
+            }
+        }
+        
+        for item in orderSubmenu.items {
+            if let order = item.representedObject as? ShuffleOrder {
+                item.state = (preferences.shuffleOrder == order) ? .on : .off
+            }
+        }
+        
+        loginMenuItem.state = launchAtLogin.isEnabled ? .on : .off
     }
     
     // MARK: - Actions
@@ -186,10 +216,12 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     
     @objc private func toggleNotch() {
         preferences.isNotchCamouflageEnabled.toggle()
+        wallpaperManager.reapplyCurrentWallpaper()
     }
     
     @objc private func toggleRoundedCorners() {
         preferences.isRoundedCornersEnabled.toggle()
+        wallpaperManager.reapplyCurrentWallpaper()
     }
     
     @objc private func toggleShuffle() {
@@ -215,6 +247,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     }
     
     @objc private func chooseFolderClicked() {
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
@@ -227,12 +262,16 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             wallpaperManager.reloadWallpapers()
             wallpaperManager.nextWallpaper()
         }
+        
+        if settingsWindow == nil || !settingsWindow!.isVisible {
+            NSApp.setActivationPolicy(.accessory)
+        }
     }
     
     @objc func openSettings() {
         if settingsWindow == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+                contentRect: NSRect(x: 0, y: 0, width: 840, height: 620),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable],
                 backing: .buffered,
                 defer: false
@@ -241,11 +280,24 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             window.title = "TopNotch Shuffle — Impostazioni"
             window.contentView = NSHostingView(rootView: SettingsView())
             window.isReleasedWhenClosed = false
+            window.delegate = self
             settingsWindow = window
         }
         
+        // Transition to regular app so the window receives focus and responsive clicks
+        NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         settingsWindow?.makeKeyAndOrderFront(nil)
+        settingsWindow?.orderFrontRegardless()
+    }
+    
+    // MARK: - NSWindowDelegate
+    
+    func windowWillClose(_ notification: Notification) {
+        if let window = notification.object as? NSWindow, window == settingsWindow {
+            // Return to menu bar accessory when settings window is closed
+            NSApp.setActivationPolicy(.accessory)
+        }
     }
     
     @objc private func toggleLaunchAtLogin() {

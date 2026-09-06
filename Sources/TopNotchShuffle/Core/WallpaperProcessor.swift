@@ -136,15 +136,32 @@ final class WallpaperProcessor {
             return nil
         }
         
-        // Generate destination cache file
-        let filename = "screen_\(screenInfo.id).png"
+        // Generate destination cache file with unique UUID to guarantee macOS updates the wallpaper
+        let uniqueID = UUID().uuidString
+        let filename = "screen_\(screenInfo.id)_\(uniqueID).png"
         let outputURL = cacheDirectory.appendingPathComponent(filename)
         
         guard saveCGImage(outputCG, to: outputURL) else {
             return nil
         }
         
+        // Clean up old cache files for this screen in the background
+        cleanupOldCache(screenID: screenInfo.id, keeping: outputURL)
+        
         return outputURL
+    }
+    
+    private func cleanupOldCache(screenID: CGDirectDisplayID, keeping currentURL: URL) {
+        let prefix = "screen_\(screenID)_"
+        let dir = cacheDirectory
+        DispatchQueue.global(qos: .background).async {
+            guard let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { return }
+            for file in files {
+                if file.lastPathComponent.hasPrefix(prefix) && file != currentURL {
+                    try? FileManager.default.removeItem(at: file)
+                }
+            }
+        }
     }
     
     /// Renders a thumbnail/preview image of how the wallpaper appears with notch and corners.

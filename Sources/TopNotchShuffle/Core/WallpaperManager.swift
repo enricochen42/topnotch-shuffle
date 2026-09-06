@@ -22,6 +22,10 @@ final class WallpaperManager: ObservableObject {
     private var historyStack: [URL] = []
     private var cancellables = Set<AnyCancellable>()
     
+    private var isApplying: Bool = false
+    private var pendingURL: URL?
+    private var hasPendingReapply: Bool = false
+    
     private let supportedExtensions = Set(["jpg", "jpeg", "png", "webp", "heic", "tif", "tiff"])
     
     private init() {
@@ -40,14 +44,16 @@ final class WallpaperManager: ObservableObject {
         // Setup initial timer
         resetShuffleTimer()
         
-        // Trigger on launch if requested
-        if preferences.shuffleOnLaunch {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-                self?.nextWallpaper()
+        // Trigger on launch if requested, or apply initial wallpaper
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self = self else { return }
+            if self.preferences.shuffleOnLaunch {
+                self.nextWallpaper()
+            } else if let current = self.currentWallpaperURL {
+                self.applyWallpaper(current)
+            } else if !self.availableWallpapers.isEmpty {
+                self.nextWallpaper()
             }
-        } else if currentWallpaperURL == nil && !availableWallpapers.isEmpty {
-            // Apply first wallpaper on first launch
-            nextWallpaper()
         }
     }
     
@@ -56,6 +62,7 @@ final class WallpaperManager: ObservableObject {
     private func setupBindings() {
         // Observe preference changes to restart timer or reapply settings
         preferences.$isShuffleEnabled
+            .dropFirst()
             .sink { [weak self] _ in
                 DispatchQueue.main.async {
                     self?.resetShuffleTimer()
@@ -64,6 +71,7 @@ final class WallpaperManager: ObservableObject {
             .store(in: &cancellables)
         
         preferences.$shuffleInterval
+            .dropFirst()
             .sink { [weak self] _ in
                 DispatchQueue.main.async {
                     self?.resetShuffleTimer()
@@ -72,14 +80,17 @@ final class WallpaperManager: ObservableObject {
             .store(in: &cancellables)
         
         preferences.$wallpaperFolderPath
+            .dropFirst()
             .sink { [weak self] _ in
                 DispatchQueue.main.async {
                     self?.reloadWallpapers()
+                    self?.nextWallpaper()
                 }
             }
             .store(in: &cancellables)
         
         preferences.$includeSubfolders
+            .dropFirst()
             .sink { [weak self] _ in
                 DispatchQueue.main.async {
                     self?.reloadWallpapers()
@@ -94,14 +105,16 @@ final class WallpaperManager: ObservableObject {
             preferences.$cornerRadius.map { _ in () },
             preferences.$applyToAllDisplays.map { _ in () }
         )
-        .debounce(for: .milliseconds(200), scheduler: RunLoop.main)
+        .dropFirst(4)
+        .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
         .sink { [weak self] _ in
             self?.reapplyCurrentWallpaper()
         }
         .store(in: &cancellables)
         
         preferences.$scalingMode
-            .debounce(for: .milliseconds(200), scheduler: RunLoop.main)
+            .dropFirst()
+            .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
             .sink { [weak self] _ in
                 self?.reapplyCurrentWallpaper()
             }
@@ -123,7 +136,6 @@ final class WallpaperManager: ObservableObject {
     
     @objc private func handleWakeFromSleep() {
         guard preferences.shuffleOnWake && preferences.isShuffleEnabled else { return }
-        // Delay slightly for screen wake
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
             self?.nextWallpaper()
         }
@@ -188,7 +200,6 @@ final class WallpaperManager: ObservableObject {
         case .random:
             if shuffleDeck.isEmpty {
                 shuffleDeck = availableWallpapers.shuffled()
-                // Avoid picking the exact same wallpaper consecutively if more than 1
                 if shuffleDeck.count > 1 && shuffleDeck.first == currentWallpaperURL {
                     shuffleDeck.swapAt(0, shuffleDeck.count - 1)
                 }
@@ -255,7 +266,6 @@ final class WallpaperManager: ObservableObject {
         let interval = preferences.shuffleInterval
         secondsRemaining = Int(interval)
         
-        // Countdown timer for UI display (ticks every 1s)
         countdownTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             guard let self = self else { return }
             if self.secondsRemaining > 0 {
@@ -264,7 +274,6 @@ final class WallpaperManager: ObservableObject {
         }
         RunLoop.main.add(countdownTimer!, forMode: .common)
         
-        // Main shuffle trigger
         shuffleTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             self?.nextWallpaper()
         }
@@ -274,7 +283,12 @@ final class WallpaperManager: ObservableObject {
     // MARK: - Apply Wallpaper to Screens
     
     private func applyWallpaper(_ url: URL) {
-        guard !isProcessing else { return }
+        if isApplying {
+            pendingURL = url
+            return
+        }
+        
+        isApplying = true
         isProcessing = true
         errorMessage = nil
         
@@ -288,7 +302,7 @@ final class WallpaperManager: ObservableObject {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
             
-            var successAll = true
+            var successCount = 0
             
             for screenInfo in screens {
                 if let processedURL = self.processor.processWallpaper(
@@ -307,24 +321,30 @@ final class WallpaperManager: ObservableObject {
                                 .allowClipping: false
                             ]
                             try NSWorkspace.shared.setDesktopImageURL(processedURL, for: screenInfo.screen, options: options)
+                            successCount += 1
                         } catch {
-                            successAll = false
                             print("Error setting desktop image for screen \(screenInfo.id): \(error)")
                         }
                     }
-                } else {
-                    successAll = false
                 }
             }
             
             DispatchQueue.main.async {
+                self.isApplying = false
                 self.isProcessing = false
-                if successAll {
+                
+                if successCount > 0 {
                     self.currentWallpaperURL = url
                     self.preferences.currentWallpaperPath = url.path
                     self.preferences.addToHistory(url.path)
                 } else {
                     self.errorMessage = "Impossibile applicare il wallpaper"
+                }
+                
+                // Process queued pending request if one arrived during execution
+                if let next = self.pendingURL {
+                    self.pendingURL = nil
+                    self.applyWallpaper(next)
                 }
             }
         }

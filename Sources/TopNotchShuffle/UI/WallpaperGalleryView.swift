@@ -279,7 +279,7 @@ struct WallpaperThumbnailCard: View {
             .onHover { hovering in
                 isHovered = hovering
             }
-            .onTapGesture(count: 2) {
+            .onTapGesture {
                 onSelect()
             }
             
