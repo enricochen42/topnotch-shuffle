@@ -45,7 +45,10 @@ struct ShuffleIntervalOption: Identifiable {
 final class Preferences: ObservableObject {
     static let shared = Preferences()
     
+    static let intervalWakeUpOnly: TimeInterval = -1.0
+    
     static let availableIntervals: [ShuffleIntervalOption] = [
+        ShuffleIntervalOption(seconds: intervalWakeUpOnly, label: "A ogni risveglio (Wake Up)"),
         ShuffleIntervalOption(seconds: 60, label: "Ogni 1 minuto"),
         ShuffleIntervalOption(seconds: 300, label: "Ogni 5 minuti"),
         ShuffleIntervalOption(seconds: 900, label: "Ogni 15 minuti"),
@@ -94,6 +97,9 @@ final class Preferences: ObservableObject {
     @Published var shuffleInterval: TimeInterval {
         didSet {
             defaults.set(shuffleInterval, forKey: Key.shuffleInterval)
+            if shuffleInterval == Preferences.intervalWakeUpOnly {
+                shuffleOnWake = true
+            }
         }
     }
     
@@ -165,9 +171,6 @@ final class Preferences: ObservableObject {
     
     // MARK: - Initialization
     private init() {
-        // Determine smart default folder path:
-        // 1. /Users/enricochen/Desktop/wallpapers (or ~/Desktop/wallpapers)
-        // 2. ~/Pictures
         let fileManager = FileManager.default
         let desktopWallpapers = ("~/Desktop/wallpapers" as NSString).expandingTildeInPath
         let pictures = ("~/Pictures" as NSString).expandingTildeInPath
@@ -185,8 +188,11 @@ final class Preferences: ObservableObject {
             self.isShuffleEnabled = true
         }
         
-        let storedInterval = defaults.double(forKey: Key.shuffleInterval)
-        self.shuffleInterval = storedInterval > 0 ? storedInterval : 300 // default 5 mins
+        if defaults.object(forKey: Key.shuffleInterval) != nil {
+            self.shuffleInterval = defaults.double(forKey: Key.shuffleInterval)
+        } else {
+            self.shuffleInterval = 300 // default 5 mins
+        }
         
         let storedOrder = defaults.string(forKey: Key.shuffleOrder) ?? ShuffleOrder.random.rawValue
         self.shuffleOrder = ShuffleOrder(rawValue: storedOrder) ?? .random
@@ -194,7 +200,7 @@ final class Preferences: ObservableObject {
         if defaults.object(forKey: Key.shuffleOnWake) != nil {
             self.shuffleOnWake = defaults.bool(forKey: Key.shuffleOnWake)
         } else {
-            self.shuffleOnWake = true
+            self.shuffleOnWake = true // default enabled on wake
         }
         
         self.shuffleOnLaunch = defaults.bool(forKey: Key.shuffleOnLaunch)

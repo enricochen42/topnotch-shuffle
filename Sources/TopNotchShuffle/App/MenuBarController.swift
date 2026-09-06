@@ -16,6 +16,7 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSWindowDelegate {
     private var notchMenuItem: NSMenuItem!
     private var roundMenuItem: NSMenuItem!
     private var shuffleMenuItem: NSMenuItem!
+    private var wakeMenuItem: NSMenuItem!
     private var currentWallpaperItem: NSMenuItem!
     private var intervalSubmenu: NSMenu!
     private var orderSubmenu: NSMenu!
@@ -114,6 +115,12 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSWindowDelegate {
         shuffleMenuItem.state = preferences.isShuffleEnabled ? .on : .off
         menu.addItem(shuffleMenuItem)
         
+        // Shuffle On Wake Toggle
+        wakeMenuItem = NSMenuItem(title: "Cambia a ogni Risveglio (Wake Up)", action: #selector(toggleShuffleOnWake), keyEquivalent: "")
+        wakeMenuItem.target = self
+        wakeMenuItem.state = preferences.shuffleOnWake ? .on : .off
+        menu.addItem(wakeMenuItem)
+        
         menu.addItem(NSMenuItem.separator())
         
         // Interval Submenu
@@ -180,11 +187,11 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSWindowDelegate {
     // MARK: - NSMenuDelegate
     
     func menuWillOpen(_ menu: NSMenu) {
-        // Update menu states in place without tearing down the menu
         notchMenuItem.state = preferences.isNotchCamouflageEnabled ? .on : .off
         roundMenuItem.state = preferences.isRoundedCornersEnabled ? .on : .off
         roundMenuItem.isEnabled = preferences.isNotchCamouflageEnabled
         shuffleMenuItem.state = preferences.isShuffleEnabled ? .on : .off
+        wakeMenuItem.state = preferences.shuffleOnWake ? .on : .off
         
         let currentName = wallpaperManager.currentWallpaperURL?.deletingPathExtension().lastPathComponent ?? "Nessuno"
         currentWallpaperItem.title = "Sfondo: \(currentName)"
@@ -226,6 +233,10 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSWindowDelegate {
     
     @objc private func toggleShuffle() {
         preferences.isShuffleEnabled.toggle()
+    }
+    
+    @objc private func toggleShuffleOnWake() {
+        preferences.shuffleOnWake.toggle()
     }
     
     @objc private func intervalSelected(_ sender: NSMenuItem) {
@@ -284,7 +295,6 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSWindowDelegate {
             settingsWindow = window
         }
         
-        // Transition to regular app so the window receives focus and responsive clicks
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         settingsWindow?.makeKeyAndOrderFront(nil)
@@ -295,7 +305,6 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSWindowDelegate {
     
     func windowWillClose(_ notification: Notification) {
         if let window = notification.object as? NSWindow, window == settingsWindow {
-            // Return to menu bar accessory when settings window is closed
             NSApp.setActivationPolicy(.accessory)
         }
     }

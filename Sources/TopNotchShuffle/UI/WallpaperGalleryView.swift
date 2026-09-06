@@ -69,6 +69,15 @@ struct WallpaperGalleryView: View {
                     .toggleStyle(.button)
                     .tint(preferences.isShuffleEnabled ? .green : .secondary)
                     
+                    // Shuffle on Wake toggle
+                    Toggle(isOn: $preferences.shuffleOnWake) {
+                        Label("Al Risveglio", systemImage: preferences.shuffleOnWake ? "sun.max.fill" : "sun.max")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .toggleStyle(.button)
+                    .tint(preferences.shuffleOnWake ? .orange : .secondary)
+                    .help("Cambia sfondo automaticamente ogni volta che risvegli il Mac o apri il coperchio")
+                    
                     // Previous / Next buttons
                     HStack(spacing: 4) {
                         Button(action: { wallpaperManager.previousWallpaper() }) {
@@ -89,7 +98,7 @@ struct WallpaperGalleryView: View {
                             Text(option.label).tag(option.seconds)
                         }
                     }
-                    .frame(width: 170)
+                    .frame(width: 215)
                     
                     // Order
                     Picker("Ordine:", selection: $preferences.shuffleOrder) {
@@ -102,9 +111,9 @@ struct WallpaperGalleryView: View {
                     Spacer()
                     
                     // Countdown display
-                    if preferences.isShuffleEnabled {
+                    if preferences.isShuffleEnabled || preferences.shuffleOnWake {
                         HStack(spacing: 4) {
-                            Image(systemName: "timer")
+                            Image(systemName: preferences.shuffleInterval == Preferences.intervalWakeUpOnly ? "sun.max.fill" : "timer")
                                 .font(.caption)
                             Text(wallpaperManager.countdownString)
                                 .font(.caption.monospacedDigit())
