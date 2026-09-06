@@ -4,6 +4,8 @@ import AppKit
 struct AboutView: View {
     @ObservedObject var preferences = Preferences.shared
     @ObservedObject var launchAtLogin = LaunchAtLoginManager.shared
+    @ObservedObject var loc = LocalizationManager.shared
+    
     @State private var isTopNotchRunning: Bool = false
     @State private var terminationStatus: String?
     
@@ -29,15 +31,47 @@ struct AboutView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("TopNotch Shuffle")
                             .font(.title2.weight(.bold))
-                        Text("Versione 1.0.0 • Native macOS Utility")
+                        Text(loc.tr("Version 1.0.0 • Native macOS Utility", "Versione 1.0.0 • Native macOS Utility"))
                             .font(.subheadline)
                             .foregroundColor(.secondary)
-                        Text("Nascondi la notch con una barra nera e sfoglia automaticamente i tuoi sfondi preferiti.")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                        Text(loc.tr(
+                            "Hide the notch with a black bar and automatically shuffle your favorite wallpapers.",
+                            "Nascondi la notch con una barra nera e sfoglia automaticamente i tuoi sfondi preferiti."
+                        ))
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                     }
                     
                     Spacer()
+                }
+                .padding()
+                .background(Color(nsColor: .controlBackgroundColor))
+                .cornerRadius(12)
+                
+                // Language Selection Card
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(loc.tr("Language / Lingua", "Lingua / Language"))
+                        .font(.headline)
+                    
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(loc.tr("Application Language", "Lingua dell'applicazione"))
+                                .font(.body.weight(.medium))
+                            Text(loc.tr("Choose between English and Italian", "Scegli tra Italiano e Inglese"))
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                        
+                        Spacer()
+                        
+                        Picker("", selection: $loc.currentLanguage) {
+                            ForEach(AppLanguage.allCases) { lang in
+                                Text(lang.displayName).tag(lang)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 180)
+                    }
                 }
                 .padding()
                 .background(Color(nsColor: .controlBackgroundColor))
@@ -50,18 +84,21 @@ struct AboutView: View {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .foregroundColor(.orange)
                                 .font(.title3)
-                            Text("Rilevata App TopNotch in esecuzione")
+                            Text(loc.tr("Original TopNotch app is running", "Rilevata App TopNotch in esecuzione"))
                                 .font(.headline)
                                 .foregroundColor(.orange)
                         }
                         
-                        Text("L'app esterna TopNotch è attiva. Poiché TopNotch Shuffle gestisce sia la rimozione della notch che il cambio wallpaper, avere entrambe le app aperte potrebbe causare sovrascritture dello sfondo. Si consiglia di chiudere TopNotch.")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                        Text(loc.tr(
+                            "The original TopNotch application is active. Since TopNotch Shuffle handles both notch hiding and automatic shuffling in one app, having both open may cause wallpaper conflicts. We recommend quitting TopNotch.",
+                            "L'app esterna TopNotch è attiva. Poiché TopNotch Shuffle gestisce sia la rimozione della notch che il cambio wallpaper, avere entrambe le app aperte potrebbe causare sovrascritture dello sfondo. Si consiglia di chiudere TopNotch."
+                        ))
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                         
                         HStack {
                             Button(action: quitOriginalTopNotch) {
-                                Label("Chiudi TopNotch Originale", systemImage: "xmark.circle")
+                                Label(loc.tr("Quit Original TopNotch", "Chiudi TopNotch Originale"), systemImage: "xmark.circle")
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(.orange)
@@ -87,11 +124,14 @@ struct AboutView: View {
                             .font(.title2)
                         
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Nessun Conflitto Rilevato")
+                            Text(loc.tr("No Conflict Detected", "Nessun Conflitto Rilevato"))
                                 .font(.subheadline.weight(.semibold))
-                            Text("TopNotch Shuffle ha il pieno controllo della barra notch e dello shuffle dello sfondo.")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                            Text(loc.tr(
+                                "TopNotch Shuffle has full control of both the notch bar and wallpaper shuffle.",
+                                "TopNotch Shuffle ha il pieno controllo della barra notch e dello shuffle dello sfondo."
+                            ))
+                            .font(.caption)
+                            .foregroundColor(.secondary)
                         }
                     }
                     .padding()
@@ -102,7 +142,7 @@ struct AboutView: View {
                 
                 // System & Launch Settings
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Avvio & Sistema")
+                    Text(loc.tr("Startup & System", "Avvio & Sistema"))
                         .font(.headline)
                     
                     Toggle(isOn: Binding(
@@ -110,11 +150,14 @@ struct AboutView: View {
                         set: { _ in launchAtLogin.toggleLaunchAtLogin() }
                     )) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Avvia al login del Mac")
+                            Text(loc.tr("Launch at Mac Login", "Avvia al login del Mac"))
                                 .font(.body.weight(.medium))
-                            Text("Avvia automaticamente TopNotch Shuffle all'avvio del sistema.")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                            Text(loc.tr(
+                                "Automatically launch TopNotch Shuffle when starting your Mac.",
+                                "Avvia automaticamente TopNotch Shuffle all'avvio del sistema."
+                            ))
+                            .font(.caption)
+                            .foregroundColor(.secondary)
                         }
                     }
                     .toggleStyle(.switch)
@@ -123,11 +166,14 @@ struct AboutView: View {
                     
                     Toggle(isOn: $preferences.shuffleOnWake) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Cambia sfondo al risveglio dal sonno")
+                            Text(loc.tr("Change wallpaper on wake from sleep", "Cambia sfondo al risveglio dal sonno"))
                                 .font(.body.weight(.medium))
-                            Text("Applica un nuovo sfondo ogni volta che apri il coperchio o risvegli il Mac.")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                            Text(loc.tr(
+                                "Apply a new wallpaper whenever you open the MacBook lid or wake the screen.",
+                                "Applica un nuovo sfondo ogni volta che apri il coperchio o risvegli il Mac."
+                            ))
+                            .font(.caption)
+                            .foregroundColor(.secondary)
                         }
                     }
                     .toggleStyle(.switch)
@@ -136,11 +182,14 @@ struct AboutView: View {
                     
                     Toggle(isOn: $preferences.includeSubfolders) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Includi sottocartelle")
+                            Text(loc.tr("Include subfolders", "Includi sottocartelle"))
                                 .font(.body.weight(.medium))
-                            Text("Cerca immagini anche nelle cartelle interne alla cartella selezionata.")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                            Text(loc.tr(
+                                "Search for images inside nested folders of the selected wallpaper folder.",
+                                "Cerca immagini anche nelle cartelle interne alla cartella selezionata."
+                            ))
+                            .font(.caption)
+                            .foregroundColor(.secondary)
                         }
                     }
                     .toggleStyle(.switch)
@@ -151,7 +200,7 @@ struct AboutView: View {
                 
                 // Keyboard Shortcuts card
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Scorciatoie da Tastiera")
+                    Text(loc.tr("Keyboard Shortcuts", "Scorciatoie da Tastiera"))
                         .font(.headline)
                     
                     Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 8) {
@@ -162,7 +211,7 @@ struct AboutView: View {
                                 .padding(.vertical, 2)
                                 .background(Color.secondary.opacity(0.15))
                                 .cornerRadius(4)
-                            Text("Passa allo sfondo successivo (Shuffle Now)")
+                            Text(loc.tr("Switch to next wallpaper (Shuffle Now)", "Passa allo sfondo successivo (Shuffle Now)"))
                                 .font(.subheadline)
                         }
                         GridRow {
@@ -172,7 +221,7 @@ struct AboutView: View {
                                 .padding(.vertical, 2)
                                 .background(Color.secondary.opacity(0.15))
                                 .cornerRadius(4)
-                            Text("Torna allo sfondo precedente")
+                            Text(loc.tr("Go back to previous wallpaper", "Torna allo sfondo precedente"))
                                 .font(.subheadline)
                         }
                         GridRow {
@@ -182,7 +231,7 @@ struct AboutView: View {
                                 .padding(.vertical, 2)
                                 .background(Color.secondary.opacity(0.15))
                                 .cornerRadius(4)
-                            Text("Apri Impostazioni")
+                            Text(loc.tr("Open Settings", "Apri Impostazioni"))
                                 .font(.subheadline)
                         }
                     }
@@ -215,7 +264,7 @@ struct AboutView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
             checkTopNotchProcess()
             if !isTopNotchRunning {
-                terminationStatus = "TopNotch chiuso con successo!"
+                terminationStatus = loc.tr("TopNotch closed successfully!", "TopNotch chiuso con successo!")
             }
         }
     }

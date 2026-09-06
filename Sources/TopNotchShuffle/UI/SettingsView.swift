@@ -2,11 +2,22 @@ import SwiftUI
 
 struct SettingsView: View {
     enum Tab: String, CaseIterable, Identifiable {
-        case wallpapers = "Sfondi & Shuffle"
-        case notch = "Notch & Display"
-        case general = "Impostazioni"
+        case wallpapers
+        case notch
+        case general
         
         var id: String { rawValue }
+        
+        func title(loc: LocalizationManager) -> String {
+            switch self {
+            case .wallpapers:
+                return loc.tr("Wallpapers & Shuffle", "Sfondi & Shuffle")
+            case .notch:
+                return loc.tr("Notch & Displays", "Notch & Display")
+            case .general:
+                return loc.tr("Settings", "Impostazioni")
+            }
+        }
         
         var icon: String {
             switch self {
@@ -17,17 +28,18 @@ struct SettingsView: View {
         }
     }
     
+    @ObservedObject var loc = LocalizationManager.shared
     @State private var selectedTab: Tab = .wallpapers
     
     var body: some View {
         VStack(spacing: 0) {
-            // Tab picker
+            // Tab picker & Language Selector Header
             HStack(spacing: 8) {
                 ForEach(Tab.allCases) { tab in
                     Button(action: { selectedTab = tab }) {
                         HStack(spacing: 6) {
                             Image(systemName: tab.icon)
-                            Text(tab.rawValue)
+                            Text(tab.title(loc: loc))
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
@@ -37,7 +49,20 @@ struct SettingsView: View {
                     }
                     .buttonStyle(.plain)
                 }
+                
                 Spacer()
+                
+                // Language Picker in header
+                HStack(spacing: 6) {
+                    Image(systemName: "globe")
+                        .foregroundColor(.secondary)
+                    Picker("", selection: $loc.currentLanguage) {
+                        ForEach(AppLanguage.allCases) { lang in
+                            Text(lang.displayName).tag(lang)
+                        }
+                    }
+                    .frame(width: 110)
+                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -58,6 +83,6 @@ struct SettingsView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(minWidth: 720, minHeight: 520)
+        .frame(minWidth: 840, minHeight: 620)
     }
 }

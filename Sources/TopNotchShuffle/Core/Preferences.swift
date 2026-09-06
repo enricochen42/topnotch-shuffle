@@ -10,9 +10,9 @@ enum ShuffleOrder: String, CaseIterable, Identifiable {
     var displayName: String {
         switch self {
         case .random:
-            return "Casuale (Random)"
+            return LocalizationManager.shared.tr("Random", "Casuale (Random)")
         case .sequential:
-            return "Sequenziale"
+            return LocalizationManager.shared.tr("Sequential", "Sequenziale")
         }
     }
 }
@@ -27,19 +27,46 @@ enum ScalingMode: String, CaseIterable, Identifiable {
     var displayName: String {
         switch self {
         case .fill:
-            return "Riempi schermo (Fill)"
+            return LocalizationManager.shared.tr("Fill Screen", "Riempi schermo (Fill)")
         case .fit:
-            return "Adatta allo schermo (Fit)"
+            return LocalizationManager.shared.tr("Fit Screen", "Adatta allo schermo (Fit)")
         case .center:
-            return "Centrato (Center)"
+            return LocalizationManager.shared.tr("Center", "Centrato (Center)")
         }
     }
 }
 
 struct ShuffleIntervalOption: Identifiable {
     let seconds: TimeInterval
-    let label: String
     var id: TimeInterval { seconds }
+    
+    var label: String {
+        let loc = LocalizationManager.shared
+        if seconds == Preferences.intervalWakeUpOnly {
+            return loc.tr("On Wake Up Only", "A ogni risveglio (Wake Up)")
+        } else if seconds == 60 {
+            return loc.tr("Every 1 minute", "Ogni 1 minuto")
+        } else if seconds == 300 {
+            return loc.tr("Every 5 minutes", "Ogni 5 minuti")
+        } else if seconds == 900 {
+            return loc.tr("Every 15 minutes", "Ogni 15 minuti")
+        } else if seconds == 1800 {
+            return loc.tr("Every 30 minutes", "Ogni 30 minuti")
+        } else if seconds == 3600 {
+            return loc.tr("Every 1 hour", "Ogni 1 ora")
+        } else if seconds == 7200 {
+            return loc.tr("Every 2 hours", "Ogni 2 ore")
+        } else if seconds == 21600 {
+            return loc.tr("Every 6 hours", "Ogni 6 ore")
+        } else if seconds == 43200 {
+            return loc.tr("Every 12 hours", "Ogni 12 ore")
+        } else if seconds == 86400 {
+            return loc.tr("Every 24 hours (Daily)", "Ogni 24 ore (Giornaliero)")
+        } else {
+            let mins = Int(seconds / 60)
+            return loc.tr("Every \(mins) minutes", "Ogni \(mins) minuti")
+        }
+    }
 }
 
 final class Preferences: ObservableObject {
@@ -48,16 +75,16 @@ final class Preferences: ObservableObject {
     static let intervalWakeUpOnly: TimeInterval = -1.0
     
     static let availableIntervals: [ShuffleIntervalOption] = [
-        ShuffleIntervalOption(seconds: intervalWakeUpOnly, label: "A ogni risveglio (Wake Up)"),
-        ShuffleIntervalOption(seconds: 60, label: "Ogni 1 minuto"),
-        ShuffleIntervalOption(seconds: 300, label: "Ogni 5 minuti"),
-        ShuffleIntervalOption(seconds: 900, label: "Ogni 15 minuti"),
-        ShuffleIntervalOption(seconds: 1800, label: "Ogni 30 minuti"),
-        ShuffleIntervalOption(seconds: 3600, label: "Ogni 1 ora"),
-        ShuffleIntervalOption(seconds: 7200, label: "Ogni 2 ore"),
-        ShuffleIntervalOption(seconds: 21600, label: "Ogni 6 ore"),
-        ShuffleIntervalOption(seconds: 43200, label: "Ogni 12 ore"),
-        ShuffleIntervalOption(seconds: 86400, label: "Ogni 24 ore (Giornaliero)")
+        ShuffleIntervalOption(seconds: intervalWakeUpOnly),
+        ShuffleIntervalOption(seconds: 60),
+        ShuffleIntervalOption(seconds: 300),
+        ShuffleIntervalOption(seconds: 900),
+        ShuffleIntervalOption(seconds: 1800),
+        ShuffleIntervalOption(seconds: 3600),
+        ShuffleIntervalOption(seconds: 7200),
+        ShuffleIntervalOption(seconds: 21600),
+        ShuffleIntervalOption(seconds: 43200),
+        ShuffleIntervalOption(seconds: 86400)
     ]
     
     private let defaults = UserDefaults.standard
@@ -200,7 +227,7 @@ final class Preferences: ObservableObject {
         if defaults.object(forKey: Key.shuffleOnWake) != nil {
             self.shuffleOnWake = defaults.bool(forKey: Key.shuffleOnWake)
         } else {
-            self.shuffleOnWake = true // default enabled on wake
+            self.shuffleOnWake = true
         }
         
         self.shuffleOnLaunch = defaults.bool(forKey: Key.shuffleOnLaunch)

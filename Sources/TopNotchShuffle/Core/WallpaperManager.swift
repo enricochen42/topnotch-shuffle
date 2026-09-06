@@ -9,6 +9,7 @@ final class WallpaperManager: ObservableObject {
     private let screenManager = ScreenManager.shared
     private let processor = WallpaperProcessor.shared
     private let fileManager = FileManager.default
+    private let loc = LocalizationManager.shared
     
     @Published var availableWallpapers: [URL] = []
     @Published var currentWallpaperURL: URL?
@@ -135,7 +136,7 @@ final class WallpaperManager: ObservableObject {
             object: nil
         )
         
-        // 2. Display / Screen Wake from Sleep (e.g. opening MacBook lid or waking display)
+        // 2. Display / Screen Wake from Sleep
         NSWorkspace.shared.notificationCenter.addObserver(
             self,
             selector: #selector(handleWakeFromSleep),
@@ -147,12 +148,10 @@ final class WallpaperManager: ObservableObject {
     @objc private func handleWakeFromSleep() {
         guard preferences.shuffleOnWake else { return }
         
-        // Debounce wake events (sometimes both didWake and screensDidWake fire within milliseconds)
         let now = Date()
         guard now.timeIntervalSince(lastWakeTime) > 4.0 else { return }
         lastWakeTime = now
         
-        // Allow screens 1.2s to calibrate and reconnect before rendering new wallpaper
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
             self?.nextWallpaper()
         }
@@ -282,7 +281,6 @@ final class WallpaperManager: ObservableObject {
         
         let interval = preferences.shuffleInterval
         
-        // If set to Wake Up only, timer does not tick
         if interval == Preferences.intervalWakeUpOnly {
             secondsRemaining = 0
             return
@@ -362,10 +360,9 @@ final class WallpaperManager: ObservableObject {
                     self.preferences.currentWallpaperPath = url.path
                     self.preferences.addToHistory(url.path)
                 } else {
-                    self.errorMessage = "Impossibile applicare il wallpaper"
+                    self.errorMessage = self.loc.tr("Unable to apply wallpaper", "Impossibile applicare il wallpaper")
                 }
                 
-                // Process queued pending request if one arrived during execution
                 if let next = self.pendingURL {
                     self.pendingURL = nil
                     self.applyWallpaper(next)
@@ -376,9 +373,11 @@ final class WallpaperManager: ObservableObject {
     
     var countdownString: String {
         if preferences.shuffleInterval == Preferences.intervalWakeUpOnly {
-            return "A ogni risveglio"
+            return loc.tr("On Wake Up", "A ogni risveglio")
         }
-        guard preferences.isShuffleEnabled else { return "Shuffle disattivato" }
+        guard preferences.isShuffleEnabled else {
+            return loc.tr("Shuffle Paused", "Shuffle in pausa")
+        }
         let mins = secondsRemaining / 60
         let secs = secondsRemaining % 60
         if mins >= 60 {

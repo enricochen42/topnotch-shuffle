@@ -4,6 +4,7 @@ import AppKit
 struct WallpaperGalleryView: View {
     @ObservedObject var preferences = Preferences.shared
     @ObservedObject var wallpaperManager = WallpaperManager.shared
+    @ObservedObject var loc = LocalizationManager.shared
     
     @State private var searchText: String = ""
     @State private var selectedURL: URL?
@@ -32,7 +33,7 @@ struct WallpaperGalleryView: View {
                         .font(.title3)
                     
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Cartella Sfondi")
+                        Text(loc.tr("Wallpaper Folder", "Cartella Sfondi"))
                             .font(.caption)
                             .foregroundColor(.secondary)
                         Text(preferences.wallpaperFolderPath)
@@ -45,14 +46,14 @@ struct WallpaperGalleryView: View {
                     Spacer()
                     
                     Button(action: selectFolder) {
-                        Label("Cambia Cartella...", systemImage: "folder.badge.gearshape")
+                        Label(loc.tr("Change Folder...", "Cambia Cartella..."), systemImage: "folder.badge.gearshape")
                     }
                     .buttonStyle(.bordered)
                     
                     Button(action: revealFolderInFinder) {
                         Image(systemName: "arrow.up.right.square")
                     }
-                    .help("Mostra cartella nel Finder")
+                    .help(loc.tr("Reveal folder in Finder", "Mostra cartella nel Finder"))
                     .buttonStyle(.borderless)
                 }
                 .padding(.horizontal, 16)
@@ -62,51 +63,53 @@ struct WallpaperGalleryView: View {
                 HStack(spacing: 14) {
                     // Shuffle toggle
                     Toggle(isOn: $preferences.isShuffleEnabled) {
-                        Label(preferences.isShuffleEnabled ? "Shuffle Attivo" : "Shuffle In Pausa",
-                              systemImage: preferences.isShuffleEnabled ? "shuffle.circle.fill" : "pause.circle")
-                            .fontWeight(.semibold)
+                        Label(
+                            preferences.isShuffleEnabled ? loc.tr("Shuffle Active", "Shuffle Attivo") : loc.tr("Shuffle Paused", "Shuffle In Pausa"),
+                            systemImage: preferences.isShuffleEnabled ? "shuffle.circle.fill" : "pause.circle"
+                        )
+                        .fontWeight(.semibold)
                     }
                     .toggleStyle(.button)
                     .tint(preferences.isShuffleEnabled ? .green : .secondary)
                     
                     // Shuffle on Wake toggle
                     Toggle(isOn: $preferences.shuffleOnWake) {
-                        Label("Al Risveglio", systemImage: preferences.shuffleOnWake ? "sun.max.fill" : "sun.max")
+                        Label(loc.tr("On Wake Up", "Al Risveglio"), systemImage: preferences.shuffleOnWake ? "sun.max.fill" : "sun.max")
                             .font(.subheadline.weight(.medium))
                     }
                     .toggleStyle(.button)
                     .tint(preferences.shuffleOnWake ? .orange : .secondary)
-                    .help("Cambia sfondo automaticamente ogni volta che risvegli il Mac o apri il coperchio")
+                    .help(loc.tr("Change wallpaper automatically whenever Mac wakes or lid opens", "Cambia sfondo automaticamente ogni volta che risvegli il Mac o apri il coperchio"))
                     
                     // Previous / Next buttons
                     HStack(spacing: 4) {
                         Button(action: { wallpaperManager.previousWallpaper() }) {
                             Image(systemName: "chevron.backward")
                         }
-                        .help("Sfondo precedente")
+                        .help(loc.tr("Previous wallpaper", "Sfondo precedente"))
                         
                         Button(action: { wallpaperManager.nextWallpaper() }) {
-                            Label("Successivo", systemImage: "forward.fill")
+                            Label(loc.tr("Next", "Successivo"), systemImage: "forward.fill")
                         }
-                        .help("Passa al prossimo sfondo ora")
+                        .help(loc.tr("Switch to next wallpaper now", "Passa al prossimo sfondo ora"))
                     }
                     .buttonStyle(.bordered)
                     
                     // Interval selector
-                    Picker("Intervallo:", selection: $preferences.shuffleInterval) {
+                    Picker("\(loc.tr("Interval", "Intervallo")):", selection: $preferences.shuffleInterval) {
                         ForEach(Preferences.availableIntervals) { option in
                             Text(option.label).tag(option.seconds)
                         }
                     }
-                    .frame(width: 215)
+                    .frame(width: 220)
                     
                     // Order
-                    Picker("Ordine:", selection: $preferences.shuffleOrder) {
+                    Picker("\(loc.tr("Order", "Ordine")):", selection: $preferences.shuffleOrder) {
                         ForEach(ShuffleOrder.allCases) { order in
                             Text(order.displayName).tag(order)
                         }
                     }
-                    .frame(width: 150)
+                    .frame(width: 155)
                     
                     Spacer()
                     
@@ -131,7 +134,7 @@ struct WallpaperGalleryView: View {
                     HStack {
                         Image(systemName: "magnifyingglass")
                             .foregroundColor(.secondary)
-                        TextField("Cerca sfondo per nome...", text: $searchText)
+                        TextField(loc.tr("Search wallpapers by name...", "Cerca sfondo per nome..."), text: $searchText)
                             .textFieldStyle(.plain)
                         if !searchText.isEmpty {
                             Button(action: { searchText = "" }) {
@@ -147,7 +150,7 @@ struct WallpaperGalleryView: View {
                     
                     Spacer()
                     
-                    Text("\(filteredWallpapers.count) sfondi")
+                    Text("\(filteredWallpapers.count) \(loc.tr("wallpapers", "sfondi"))")
                         .font(.caption)
                         .foregroundColor(.secondary)
                     
@@ -155,7 +158,7 @@ struct WallpaperGalleryView: View {
                         Image(systemName: "arrow.clockwise")
                     }
                     .buttonStyle(.plain)
-                    .help("Ricarica elenco")
+                    .help(loc.tr("Reload list", "Ricarica elenco"))
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 10)
@@ -171,12 +174,12 @@ struct WallpaperGalleryView: View {
                         Image(systemName: "photo.on.rectangle.angled")
                             .font(.system(size: 40))
                             .foregroundColor(.secondary)
-                        Text("Nessuno sfondo trovato")
+                        Text(loc.tr("No wallpapers found", "Nessuno sfondo trovato"))
                             .font(.headline)
-                        Text("Scegli una cartella contenente immagini (PNG, JPG, HEIC, WebP)")
+                        Text(loc.tr("Choose a folder containing images (PNG, JPG, HEIC, WebP)", "Scegli una cartella contenente immagini (PNG, JPG, HEIC, WebP)"))
                             .font(.caption)
                             .foregroundColor(.secondary)
-                        Button("Scegli Cartella...") {
+                        Button(loc.tr("Choose Folder...", "Scegli Cartella...")) {
                             selectFolder()
                         }
                         .buttonStyle(.borderedProminent)
@@ -206,7 +209,7 @@ struct WallpaperGalleryView: View {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.prompt = "Seleziona Cartella"
+        panel.prompt = loc.tr("Select Folder", "Seleziona Cartella")
         panel.directoryURL = URL(fileURLWithPath: preferences.wallpaperFolderPath)
         
         if panel.runModal() == .OK, let selectedURL = panel.url {
@@ -226,6 +229,7 @@ struct WallpaperThumbnailCard: View {
     let isCurrent: Bool
     let onSelect: () -> Void
     
+    @ObservedObject var loc = LocalizationManager.shared
     @State private var thumbnail: NSImage?
     @State private var isHovered: Bool = false
     
@@ -259,7 +263,7 @@ struct WallpaperThumbnailCard: View {
                 if isCurrent {
                     HStack(spacing: 3) {
                         Image(systemName: "checkmark.circle.fill")
-                        Text("In Uso")
+                        Text(loc.tr("Active", "In Uso"))
                             .font(.system(size: 9, weight: .bold))
                     }
                     .foregroundColor(.white)
@@ -273,7 +277,7 @@ struct WallpaperThumbnailCard: View {
                 // Quick Apply button on hover
                 if isHovered && !isCurrent {
                     Button(action: onSelect) {
-                        Text("Imposta")
+                        Text(loc.tr("Set", "Imposta"))
                             .font(.caption2.weight(.bold))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
@@ -303,13 +307,13 @@ struct WallpaperThumbnailCard: View {
             loadThumbnail()
         }
         .contextMenu {
-            Button("Imposta come Sfondo") {
+            Button(loc.tr("Set as Wallpaper", "Imposta come Sfondo")) {
                 onSelect()
             }
-            Button("Mostra nel Finder") {
+            Button(loc.tr("Show in Finder", "Mostra nel Finder")) {
                 NSWorkspace.shared.selectFile(url.path, inFileViewerRootedAtPath: "")
             }
-            Button("Apri con Anteprima") {
+            Button(loc.tr("Open with Preview", "Apri con Anteprima")) {
                 NSWorkspace.shared.open(url)
             }
         }
@@ -317,7 +321,6 @@ struct WallpaperThumbnailCard: View {
     
     private func loadThumbnail() {
         DispatchQueue.global(qos: .userInitiated).async {
-            // Load efficient downsampled thumbnail
             guard let imageSource = CGImageSourceCreateWithURL(url as CFURL, nil) else { return }
             let options: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailWithTransform: true,
