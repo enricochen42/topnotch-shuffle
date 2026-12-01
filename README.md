@@ -1,24 +1,21 @@
 # 🎩 TopNotch Shuffle
 
-> **Note:** This project was entirely written by **Antigravity**.  
-> **Nota:** Questo progetto è stato interamente scritto da **Antigravity**.
+> **Note:** This project was entirely written by **Antigravity**.
 
 **TopNotch Shuffle** is a native macOS application that combines notch camouflage (TopNotch style) with a built-in **automatic wallpaper shuffle engine**, resolving the macOS system wallpaper shuffle conflict.
 
-Supports dynamic language switching between **English** and **Italiano**.
+Supports dynamic language switching between **English** and **Italian**.
 
 ---
 
-## 🇬🇧 English
-
-### 🧐 The Problem: Why does TopNotch turn off with macOS Wallpaper Shuffle?
+## 🧐 The Problem: Why does TopNotch turn off with macOS Wallpaper Shuffle?
 
 When you enable wallpaper shuffle in macOS *System Settings*:
 1. The macOS background daemon (`wallpaperagent`) automatically cycles desktop pictures using the raw, original images.
 2. This action continuously overwrites the modified image produced by TopNotch.
 3. TopNotch cannot intercept macOS's internal wallpaper queue, leading to the black bar disappearing, flickering, or the app disabling itself.
 
-### ✨ The Solution: TopNotch Shuffle
+## ✨ The Solution: TopNotch Shuffle
 
 **TopNotch Shuffle handles both the shuffle timer and the notch rendering in a single native app:**
 - Built-in shuffle timer (every 1m, 5m, 15m, 30m, 1h, on wake up, etc.).
@@ -27,7 +24,7 @@ When you enable wallpaper shuffle in macOS *System Settings*:
   - The **rounded screen corners** with adjustable curvature, matching the curved MacBook display bezels.
 - Sets the processed image dynamically using unique cache identifiers: **the notch remains permanently hidden, and wallpapers shuffle continuously without interruption!**
 
-### 🚀 Key Features
+## 🚀 Key Features
 
 - **Notch Camouflage & Screen Curvature**:
   - Pure `#000000` black bar aligned with notch and menu bar height.
@@ -53,16 +50,6 @@ When you enable wallpaper shuffle in macOS *System Settings*:
   - `⌥ ⌘ ←` : Previous wallpaper
   - `⌘ ,` : Open Settings
   - `⌘ Q` : Quit
-
----
-
-## 🇮🇹 Italiano
-
-### 🧐 Perché TopNotch si disattivava con lo shuffle di sistema?
-
-Quando imposti lo shuffle nelle impostazioni di sistema di macOS, `wallpaperagent` cambia lo sfondo attingendo direttamente dai file originali (senza barra nera), sovrascrivendo TopNotch.
-
-TopNotch Shuffle unisce entrambe le funzioni: gestisce il timer di shuffle ed elabora ciascuna immagine applicando la barra nera e gli angoli arrotondati prima di impostarla a schermo, garantendo che la notch rimanga sempre nascosta.
 
 ---
 
