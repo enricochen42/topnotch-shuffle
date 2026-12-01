@@ -1,4 +1,4 @@
-# 🎩 TopNotch Shuffle
+# TopNotch Shuffle
 
 > **Note:** This project was entirely written by **Antigravity**.
 
@@ -8,14 +8,14 @@ Supports dynamic language switching between **English** and **Italian**.
 
 ---
 
-## 🧐 The Problem: Why does TopNotch turn off with macOS Wallpaper Shuffle?
+## The Problem: Why does TopNotch turn off with macOS Wallpaper Shuffle?
 
 When you enable wallpaper shuffle in macOS *System Settings*:
 1. The macOS background daemon (`wallpaperagent`) automatically cycles desktop pictures using the raw, original images.
 2. This action continuously overwrites the modified image produced by TopNotch.
 3. TopNotch cannot intercept macOS's internal wallpaper queue, leading to the black bar disappearing, flickering, or the app disabling itself.
 
-## ✨ The Solution: TopNotch Shuffle
+## The Solution: TopNotch Shuffle
 
 **TopNotch Shuffle handles both the shuffle timer and the notch rendering in a single native app:**
 - Built-in shuffle timer (every 1m, 5m, 15m, 30m, 1h, on wake up, etc.).
@@ -24,7 +24,7 @@ When you enable wallpaper shuffle in macOS *System Settings*:
   - The **rounded screen corners** with adjustable curvature, matching the curved MacBook display bezels.
 - Sets the processed image dynamically using unique cache identifiers: **the notch remains permanently hidden, and wallpapers shuffle continuously without interruption!**
 
-## 🚀 Key Features
+## Key Features
 
 - **Notch Camouflage & Screen Curvature**:
   - Pure `#000000` black bar aligned with notch and menu bar height.
@@ -53,7 +53,7 @@ When you enable wallpaper shuffle in macOS *System Settings*:
 
 ---
 
-## 🛠️ Quick Start & Installation
+## Quick Start & Installation
 
 ### Run immediately:
 ```bash
@@ -72,6 +72,6 @@ cp -R "TopNotch Shuffle.app" /Applications/
 
 ---
 
-## 💻 Requirements
+## Requirements
 - **macOS**: 13.0 (Ventura) or newer (optimized for macOS 14 Sonoma & macOS 15 Sequoia).
 - **Architecture**: Apple Silicon (M1, M2, M3, M4) and Intel Mac.
