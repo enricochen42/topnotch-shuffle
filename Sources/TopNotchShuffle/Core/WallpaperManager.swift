@@ -26,7 +26,12 @@ final class WallpaperManager: ObservableObject {
     private var isApplying: Bool = false
     private var pendingURL: URL?
     
-    private var lastWakeTime: Date = Date.distantPast
+    private var isSystemSleeping: Bool = false
+    private var isWakeShufflePending: Bool = false
+    private var lastWakeShuffleTime: Date = Date.distantPast
+    private var wakeDebounceWorkItem: DispatchWorkItem?
+    private var wakeRetryCount: Int = 0
+    private var inProgressWallpaperURL: URL?
     
     private let supportedExtensions = Set(["jpg", "jpeg", "png", "webp", "heic", "tif", "tiff"])
     
@@ -110,6 +115,7 @@ final class WallpaperManager: ObservableObject {
         .dropFirst(4)
         .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
         .sink { [weak self] _ in
+            self?.processor.clearCache()
             self?.reapplyCurrentWallpaper()
         }
         .store(in: &cancellables)
@@ -118,43 +124,163 @@ final class WallpaperManager: ObservableObject {
             .dropFirst()
             .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
             .sink { [weak self] _ in
+                self?.processor.clearCache()
                 self?.reapplyCurrentWallpaper()
             }
             .store(in: &cancellables)
         
         screenManager.onScreensChanged = { [weak self] in
-            self?.reapplyCurrentWallpaper()
+            guard let self = self else { return }
+            guard !self.isSystemSleeping else { return }
+            
+            if self.isWakeShufflePending {
+                // Displays just reconnected or turned on after wake/clamshell!
+                // Trigger the pending wake shuffle now that screens are available.
+                self.scheduleWakeShuffle(delay: 0.3)
+            } else {
+                // Normal screen change while awake (e.g. resolution change or external monitor)
+                self.reapplyCurrentWallpaper()
+            }
         }
     }
     
     private func setupNotifications() {
-        // 1. System Wake from Sleep
-        NSWorkspace.shared.notificationCenter.addObserver(
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        
+        // 1. Sleep notifications
+        wsCenter.addObserver(
             self,
-            selector: #selector(handleWakeFromSleep),
-            name: NSWorkspace.didWakeNotification,
+            selector: #selector(handleSystemSleep),
+            name: NSWorkspace.willSleepNotification,
+            object: nil
+        )
+        wsCenter.addObserver(
+            self,
+            selector: #selector(handleSystemSleep),
+            name: NSWorkspace.screensDidSleepNotification,
             object: nil
         )
         
-        // 2. Display / Screen Wake from Sleep
-        NSWorkspace.shared.notificationCenter.addObserver(
+        // 2. Wake notifications
+        wsCenter.addObserver(
             self,
-            selector: #selector(handleWakeFromSleep),
+            selector: #selector(handleWakeEvent),
+            name: NSWorkspace.didWakeNotification,
+            object: nil
+        )
+        wsCenter.addObserver(
+            self,
+            selector: #selector(handleWakeEvent),
             name: NSWorkspace.screensDidWakeNotification,
+            object: nil
+        )
+        wsCenter.addObserver(
+            self,
+            selector: #selector(handleWakeEvent),
+            name: NSWorkspace.sessionDidBecomeActiveNotification,
+            object: nil
+        )
+        
+        // 3. Screen Unlock notification (system-wide distributed)
+        DistributedNotificationCenter.default().addObserver(
+            self,
+            selector: #selector(handleScreenUnlocked),
+            name: NSNotification.Name("com.apple.screenIsUnlocked"),
+            object: nil
+        )
+        
+        // 4. Active Space Changed (switching Mission Control spaces or unlocking into desktop)
+        wsCenter.addObserver(
+            self,
+            selector: #selector(handleSpaceChanged),
+            name: NSWorkspace.activeSpaceDidChangeNotification,
             object: nil
         )
     }
     
-    @objc private func handleWakeFromSleep() {
+    @objc private func handleSystemSleep() {
+        isSystemSleeping = true
+        wakeDebounceWorkItem?.cancel()
+        wakeDebounceWorkItem = nil
+        spaceChangeDebounceWorkItem?.cancel()
+    }
+    
+    @objc private func handleWakeEvent() {
+        isSystemSleeping = false
+        
         guard preferences.shuffleOnWake else { return }
         
         let now = Date()
-        guard now.timeIntervalSince(lastWakeTime) > 4.0 else { return }
-        lastWakeTime = now
+        guard now.timeIntervalSince(lastWakeShuffleTime) > 4.0 else { return }
         
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-            self?.nextWallpaper()
+        wakeRetryCount = 0
+        isWakeShufflePending = true
+        scheduleWakeShuffle(delay: 0.8)
+    }
+    
+    @objc private func handleScreenUnlocked() {
+        isSystemSleeping = false
+        
+        // In macOS Sonoma and Sequoia, setDesktopImageURL applied while the screen is locked
+        // only changes the lock screen space, leaving the user's desktop space untouched.
+        // When the screen unlocks, WindowServer transitions to the user's desktop space.
+        // We reapply the active wallpaper so the desktop space immediately updates!
+        if isWakeShufflePending {
+            wakeRetryCount = 0
+            scheduleWakeShuffle(delay: 0.2)
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                guard let self = self, !self.isSystemSleeping else { return }
+                self.reapplyCurrentWallpaper()
+            }
         }
+    }
+    
+    private var spaceChangeDebounceWorkItem: DispatchWorkItem?
+    
+    @objc private func handleSpaceChanged() {
+        guard !isSystemSleeping else { return }
+        guard !isWakeShufflePending else { return }
+        
+        spaceChangeDebounceWorkItem?.cancel()
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self = self, !self.isSystemSleeping, !self.isWakeShufflePending else { return }
+            self.reapplyCurrentWallpaper()
+        }
+        spaceChangeDebounceWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: workItem)
+    }
+    
+    private func scheduleWakeShuffle(delay: TimeInterval) {
+        wakeDebounceWorkItem?.cancel()
+        let workItem = DispatchWorkItem { [weak self] in
+            self?.performWakeShuffle()
+        }
+        wakeDebounceWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
+    }
+    
+    private func performWakeShuffle() {
+        guard isWakeShufflePending else { return }
+        guard !isSystemSleeping else { return }
+        
+        screenManager.refreshScreens()
+        guard screenManager.hasValidScreens else {
+            // Displays not ready yet (e.g. waking from clamshell/deep sleep)
+            if wakeRetryCount < 3 {
+                wakeRetryCount += 1
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+                    guard let self = self, self.isWakeShufflePending, !self.isSystemSleeping else { return }
+                    self.performWakeShuffle()
+                }
+            }
+            return
+        }
+        
+        wakeRetryCount = 0
+        isWakeShufflePending = false
+        lastWakeShuffleTime = Date()
+        nextWallpaper()
     }
     
     // MARK: - Wallpapers Discovery
@@ -262,8 +388,9 @@ final class WallpaperManager: ObservableObject {
     }
     
     func reapplyCurrentWallpaper() {
-        guard let current = currentWallpaperURL else { return }
-        applyWallpaper(current)
+        guard !isSystemSleeping else { return }
+        guard let target = inProgressWallpaperURL ?? currentWallpaperURL else { return }
+        applyWallpaper(target)
     }
     
     // MARK: - Timer Management
@@ -310,8 +437,16 @@ final class WallpaperManager: ObservableObject {
             return
         }
         
+        screenManager.refreshScreens()
+        guard screenManager.hasValidScreens else {
+            // No valid displays available (e.g. lid closed or screens sleeping)
+            pendingURL = url
+            return
+        }
+        
         isApplying = true
         isProcessing = true
+        inProgressWallpaperURL = url
         errorMessage = nil
         
         let screens = screenManager.screens
@@ -336,17 +471,26 @@ final class WallpaperManager: ObservableObject {
                     applyToAllDisplays: applyAll,
                     scalingMode: scaling
                 ) {
-                    DispatchQueue.main.sync {
+                    let setDesktopAction = {
+                        guard let targetScreen = self.screenManager.findLiveScreen(for: screenInfo) else {
+                            return
+                        }
                         do {
                             let options: [NSWorkspace.DesktopImageOptionKey: Any] = [
-                                .imageScaling: NSImageScaling.scaleNone.rawValue,
-                                .allowClipping: false
+                                .imageScaling: NSImageScaling.scaleProportionallyUpOrDown.rawValue,
+                                .allowClipping: true
                             ]
-                            try NSWorkspace.shared.setDesktopImageURL(processedURL, for: screenInfo.screen, options: options)
+                            try NSWorkspace.shared.setDesktopImageURL(processedURL, for: targetScreen, options: options)
                             successCount += 1
                         } catch {
                             print("Error setting desktop image for screen \(screenInfo.id): \(error)")
                         }
+                    }
+                    
+                    if Thread.isMainThread {
+                        setDesktopAction()
+                    } else {
+                        DispatchQueue.main.sync(execute: setDesktopAction)
                     }
                 }
             }
@@ -354,12 +498,13 @@ final class WallpaperManager: ObservableObject {
             DispatchQueue.main.async {
                 self.isApplying = false
                 self.isProcessing = false
+                self.inProgressWallpaperURL = nil
                 
                 if successCount > 0 {
                     self.currentWallpaperURL = url
                     self.preferences.currentWallpaperPath = url.path
                     self.preferences.addToHistory(url.path)
-                } else {
+                } else if !self.isSystemSleeping {
                     self.errorMessage = self.loc.tr("Unable to apply wallpaper", "Impossibile applicare il wallpaper")
                 }
                 

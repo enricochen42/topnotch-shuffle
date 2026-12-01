@@ -1,5 +1,8 @@
 # 🎩 TopNotch Shuffle
 
+> **Note:** This project was entirely written by **Antigravity**.  
+> **Nota:** Questo progetto è stato interamente scritto da **Antigravity**.
+
 **TopNotch Shuffle** is a native macOS application that combines notch camouflage (TopNotch style) with a built-in **automatic wallpaper shuffle engine**, resolving the macOS system wallpaper shuffle conflict.
 
 Supports dynamic language switching between **English** and **Italiano**.

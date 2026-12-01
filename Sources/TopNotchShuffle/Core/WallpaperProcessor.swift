@@ -17,7 +17,36 @@ final class WallpaperProcessor {
         return dir
     }
     
+    private struct CacheKey: Hashable {
+        let sourceURL: URL
+        let screenID: CGDirectDisplayID
+        let pixelWidth: Int
+        let pixelHeight: Int
+        let hasNotch: Bool
+        let isNotchCamouflageEnabled: Bool
+        let isRoundedCornersEnabled: Bool
+        let cornerRadius: Double
+        let applyToAllDisplays: Bool
+        let scalingMode: ScalingMode
+    }
+    
+    private var processedCache: [CacheKey: URL] = [:]
+    private let cacheLock = NSLock()
+    
     private init() {}
+    
+    /// Clears both in-memory cache and on-disk processed cache files.
+    func clearCache() {
+        cacheLock.lock()
+        processedCache.removeAll()
+        cacheLock.unlock()
+        let dir = cacheDirectory
+        if let files = try? fileManager.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+            for file in files {
+                try? fileManager.removeItem(at: file)
+            }
+        }
+    }
     
     /// Processes a wallpaper for a specific screen with TopNotch camouflage and rounded corners.
     func processWallpaper(
@@ -29,6 +58,26 @@ final class WallpaperProcessor {
         applyToAllDisplays: Bool,
         scalingMode: ScalingMode
     ) -> URL? {
+        let cacheKey = CacheKey(
+            sourceURL: sourceURL,
+            screenID: screenInfo.id,
+            pixelWidth: screenInfo.pixelWidth,
+            pixelHeight: screenInfo.pixelHeight,
+            hasNotch: screenInfo.hasNotch,
+            isNotchCamouflageEnabled: isNotchCamouflageEnabled,
+            isRoundedCornersEnabled: isRoundedCornersEnabled,
+            cornerRadius: cornerRadius,
+            applyToAllDisplays: applyToAllDisplays,
+            scalingMode: scalingMode
+        )
+        
+        cacheLock.lock()
+        if let cachedURL = processedCache[cacheKey], fileManager.fileExists(atPath: cachedURL.path) {
+            cacheLock.unlock()
+            return cachedURL
+        }
+        cacheLock.unlock()
+        
         guard let sourceCG = loadCGImage(from: sourceURL) else {
             return nil
         }
@@ -48,14 +97,16 @@ final class WallpaperProcessor {
             bitsPerComponent: 8,
             bytesPerRow: Int(screenWidthPx) * 4,
             space: colorSpace,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
         ) else {
             return nil
         }
         
-        // Fill entire background with black
-        context.setFillColor(CGColor.black)
-        context.fill(CGRect(x: 0, y: 0, width: screenWidthPx, height: screenHeightPx))
+        // Fill background with black only if notch camouflage is active or scaling mode is fit/center
+        if shouldApplyNotch || scalingMode != .fill {
+            context.setFillColor(CGColor.black)
+            context.fill(CGRect(x: 0, y: 0, width: screenWidthPx, height: screenHeightPx))
+        }
         
         // In CoreGraphics bottom-left is (0,0). Top bar is at y: [screenHeightPx - topBarHeightPx ... screenHeightPx]
         let contentHeightPx = screenHeightPx - topBarHeightPx
@@ -101,15 +152,16 @@ final class WallpaperProcessor {
         let drawRect: CGRect
         switch scalingMode {
         case .fill:
-            // Match macOS standard wallpaper Fill Screen
+            // Match macOS standard wallpaper Fill Screen with a 4px bleed to eliminate any edge interpolation fringes
             let widthRatio = screenWidthPx / imgW
             let heightRatio = screenHeightPx / imgH
             let fillRatio = max(widthRatio, heightRatio)
-            let drawW = imgW * fillRatio
-            let drawH = imgH * fillRatio
-            let drawX = (screenWidthPx - drawW) / 2.0
-            let drawY = (screenHeightPx - drawH) / 2.0
-            drawRect = CGRect(x: drawX, y: drawY, width: drawW, height: drawH)
+            let drawW = ceil(imgW * fillRatio)
+            let drawH = ceil(imgH * fillRatio)
+            let drawX = floor((screenWidthPx - drawW) / 2.0)
+            let drawY = floor((screenHeightPx - drawH) / 2.0)
+            let bleed: CGFloat = 4.0
+            drawRect = CGRect(x: drawX - bleed, y: drawY - bleed, width: drawW + bleed * 2, height: drawH + bleed * 2)
             
         case .fit:
             let availableH = contentHeightPx > 0 ? contentHeightPx : screenHeightPx
@@ -141,12 +193,16 @@ final class WallpaperProcessor {
         let filename = "screen_\(screenInfo.id)_\(uniqueID).png"
         let outputURL = cacheDirectory.appendingPathComponent(filename)
         
-        guard saveCGImage(outputCG, to: outputURL) else {
+        guard saveCGImage(outputCG, scale: screenInfo.scale, to: outputURL) else {
             return nil
         }
         
         // Clean up old cache files for this screen in the background
         cleanupOldCache(screenID: screenInfo.id, keeping: outputURL)
+        
+        cacheLock.lock()
+        processedCache[cacheKey] = outputURL
+        cacheLock.unlock()
         
         return outputURL
     }
@@ -257,7 +313,7 @@ final class WallpaperProcessor {
         return CGImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary)
     }
     
-    private func saveCGImage(_ cgImage: CGImage, to destinationURL: URL) -> Bool {
+    private func saveCGImage(_ cgImage: CGImage, scale: CGFloat, to destinationURL: URL) -> Bool {
         guard let destination = CGImageDestinationCreateWithURL(
             destinationURL as CFURL,
             UTType.png.identifier as CFString,
@@ -267,8 +323,13 @@ final class WallpaperProcessor {
             return false
         }
         
+        let dpi = 72.0 * max(scale, 1.0)
         let properties: [CFString: Any] = [
-            kCGImageDestinationLossyCompressionQuality: 1.0
+            kCGImageDestinationLossyCompressionQuality: 1.0,
+            kCGImagePropertyDPIWidth: dpi,
+            kCGImagePropertyDPIHeight: dpi,
+            kCGImagePropertyPixelWidth: cgImage.width,
+            kCGImagePropertyPixelHeight: cgImage.height
         ]
         
         CGImageDestinationAddImage(destination, cgImage, properties as CFDictionary)
